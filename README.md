@@ -7,15 +7,15 @@ A high-performance Rust/WASM port of [proselint](https://github.com/amperser/pro
 
 ## Features
 
-- **🚀 High Performance**: Aho-Corasick pre-filtering for 60–80% faster linting
+- **🚀 High Performance**: Aho-Corasick pre-filter skips checks whose keywords never appear — **~55–77% faster** than running every check, scaling with document size (measured; see [Performance](#performance))
 - **🌐 Dual API**: Native Rust API and WASM/JavaScript bindings
-- **✅ 100+ Checks**: 18 categories covering typography, hedging, redundancy, clichés, and more
+- **✅ Full proselint rule set**: 25 categories, ~3,700 individual patterns (typography, hedging, redundancy, clichés, and more)
 - **🔧 Configurable**: Enable/disable checks by category or ID, customize severity levels
 - **🌍 UTF-8 Aware**: Proper handling of multi-byte characters (emoji, CJK, accented letters)
 - **📝 Line Ending Support**: Unix (`\n`), Windows (`\r\n`), and old Mac (`\r`)
 - **⚡ Parallel Processing**: Optional multi-threaded batch linting (native Rust)
 - **🔒 Thread-Safe**: All components are `Send + Sync`
-- **💯 Zero Dependencies**: Compiled to standalone WASM (1.4MB)
+- **📦 Self-Contained**: Single standalone 1.4MB WASM binary, no runtime JS dependencies
 
 ## Installation
 
@@ -23,10 +23,10 @@ A high-performance Rust/WASM port of [proselint](https://github.com/amperser/pro
 
 ```toml
 [dependencies]
-proselint-wasm = "0.1"
+proselint-wasm = "1.0"
 
 # Enable parallel processing
-proselint-wasm = { version = "0.1", features = ["parallel"] }
+proselint-wasm = { version = "1.0", features = ["parallel"] }
 ```
 
 ### JavaScript/WASM
@@ -219,16 +219,30 @@ const linter = Proselint.with_config(config);
 | **uncomparables** | Words that shouldn't be compared | Unique, perfect |
 | **psychology** | Mental health terminology | Casual use of clinical terms |
 | **industrial_language** | Corporate jargon | Cooperation, return to, use |
+| **annotations** | Leftover editing notes | `TODO`, `FIXME`, `XXX` markers |
+| **dates_times** | Date/time style | Redundant `a.m.`/`o'clock`, decade forms |
+| **lexical_illusions** | Accidental repeated words | "the the", "and and" |
+| **misc** | Miscellaneous usage | Illogic, professions, whence, waxed |
+| **nonwords** | Words that aren't words | "irregardless", "thusly" |
+| **preferred_forms** | Preferred phrasing | Phrasal adjectives, preferred spellings |
+| **restricted** | Restricted vocabulary | Configurable disallowed terms |
 
 ## Performance
 
 ### Benchmarks
 
-- **Small text** (1 sentence): ~0.5ms
-- **Medium text** (1 paragraph): ~2ms
-- **Large text** (1 page): ~5ms
-- **Batch** (100 texts): ~500ms
-- **Parallel** (100 texts, 4 cores): ~150ms
+Measured on native release builds (Apple Silicon, `cargo bench` / criterion). Absolute
+numbers are hardware-dependent; treat them as orders of magnitude:
+
+| Input | Latency | Pre-filter speedup vs. running every check |
+|-------|---------|--------------------------------------------|
+| Small (1 sentence) | ~0.08 ms | — |
+| Medium (1 paragraph) | ~0.1 ms | ~56% faster |
+| Large (~1 page) | ~0.5–0.8 ms | ~77% faster |
+
+The Aho-Corasick pre-filter's benefit grows with document size, because more checks
+can be skipped outright. Reproduce with `cargo bench` (the `prefilter_vs_full` group
+compares `lint_text` against `lint_text_no_prefilter`).
 
 ### Optimization Tips
 
@@ -334,7 +348,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed design documentation.
 
 ### Key Optimizations
 
-1. **Aho-Corasick Pre-filtering**: Reduces regex checks by 60–80%
+1. **Aho-Corasick Pre-filtering**: Skips checks whose keywords are absent — ~55–77% faster, scaling with document size (measured)
 2. **Lazy Regex Compilation**: Compile once, cache forever with `OnceLock`
 3. **Binary Search**: O(log n) quote and config lookups
 4. **UTF-8 Aware**: Character-based column numbers for proper multi-byte support

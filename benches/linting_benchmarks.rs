@@ -117,6 +117,24 @@ fn bench_batch_linting(c: &mut Criterion) {
     group.finish();
 }
 
+fn bench_prefilter_vs_full(c: &mut Criterion) {
+    use proselint_wasm::{lint_text, lint_text_no_prefilter};
+
+    let cfg = Config::default();
+    let mut group = c.benchmark_group("prefilter_vs_full");
+
+    for (name, text) in [("medium", MEDIUM_TEXT), ("large", LARGE_TEXT)] {
+        group.bench_with_input(BenchmarkId::new("prefilter", name), &text, |b, t| {
+            b.iter(|| lint_text(black_box(t), &cfg))
+        });
+        group.bench_with_input(BenchmarkId::new("full", name), &text, |b, t| {
+            b.iter(|| lint_text_no_prefilter(black_box(t), &cfg))
+        });
+    }
+
+    group.finish();
+}
+
 fn bench_config_lookups(c: &mut Criterion) {
     let mut config = Config::default();
     config.disable("typography");
@@ -162,6 +180,7 @@ criterion_group!(
     bench_position_tracking,
     bench_quote_tracking,
     bench_batch_linting,
+    bench_prefilter_vs_full,
     bench_config_lookups,
     bench_utf8_text,
     bench_regex_compilation,

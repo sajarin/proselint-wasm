@@ -5,6 +5,19 @@
 
 use crate::check::{Check, Severity};
 
+/// Keep only *opening* straight double quotes: a `"` not preceded by a word
+/// character and not immediately followed by whitespace. This reproduces the
+/// Python original's look-around `(?<!\w)"(?!\s)`, which Rust's `regex` crate
+/// cannot express directly. `start`/`end` are byte offsets of the matched `"`.
+fn is_opening_straight_quote(text: &str, start: usize, end: usize) -> bool {
+    let preceded_by_word = text[..start]
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let followed_by_space = text[end..].chars().next().is_some_and(char::is_whitespace);
+    !preceded_by_word && !followed_by_space
+}
+
 /// Get all typography checks
 pub fn get_checks() -> Vec<Check> {
     let mut checks = vec![
@@ -61,13 +74,17 @@ pub fn get_checks() -> Vec<Check> {
         .raw()
         .with_severity(Severity::Suggestion),
         // Curly quotes recommendation (straight double quotes)
+        // The Python original used the look-around `(?<!\w)"(?!\s)`, which Rust's
+        // `regex` crate cannot express. We match any straight double quote and
+        // narrow to opening quotes with a context filter (see below).
         Check::new(
             "typography.symbols.curly_quotes",
             "Consider using curly quotes instead of straight quotes for prose.",
-            r#"(?<!\w)"(?!\s)"#,
+            r#"""#,
         )
         .raw()
         .with_severity(Severity::Suggestion)
+        .with_context_filter(is_opening_straight_quote)
         .allow_in_quotes(),
         // En dash for ranges
         Check::new(
@@ -325,5 +342,22 @@ mod tests {
 
         let results = em_dash_check.run("This is important--really important.");
         assert_eq!(results.len(), 1);
+    }
+
+    #[test]
+    fn test_curly_quotes_check() {
+        let checks = get_checks();
+        let check = checks
+            .iter()
+            .find(|c| c.id == "typography.symbols.curly_quotes")
+            .unwrap();
+
+        // Opening straight quote should be flagged (regression: previously the
+        // look-around pattern failed to compile and the check did nothing).
+        assert_eq!(check.run(r#"He said "hello" to me."#).len(), 1);
+        // A straight quote mid-word (e.g. an inch mark) is not an opening quote.
+        assert_eq!(check.run(r#"It is 6" wide."#).len(), 0);
+        // No straight double quotes at all.
+        assert_eq!(check.run("Nothing to flag here.").len(), 0);
     }
 }

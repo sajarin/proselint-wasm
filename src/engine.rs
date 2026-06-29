@@ -76,11 +76,10 @@ fn build_ac_index() -> AcIndex {
         }
     }
 
-    // Build the automaton (case-insensitive matching)
-    let ac = AhoCorasick::builder()
-        .ascii_case_insensitive(true)
-        .build(&keywords)
-        .expect("Failed to build Aho-Corasick automaton");
+    // Build the automaton. Keywords are already lowercased and we scan a
+    // lowercased copy of the haystack (full-Unicode fold), so we do NOT also
+    // enable `ascii_case_insensitive` — that would fold case a second time.
+    let ac = AhoCorasick::new(&keywords).expect("Failed to build Aho-Corasick automaton");
 
     AcIndex {
         ac,
@@ -184,6 +183,49 @@ pub fn lint_text(text: &str, config: &Config) -> Vec<LintResult> {
     // Sort results by position
     results.sort_by(|a, b| a.line.cmp(&b.line).then(a.column.cmp(&b.column)));
 
+    results
+}
+
+/// Lint by running every enabled check unconditionally, with NO Aho-Corasick
+/// pre-filter.
+///
+/// This is the baseline the pre-filter is measured against: `lint_text` and
+/// `lint_text_no_prefilter` return the same results, but the former only runs
+/// checks whose keywords actually appear in the text. Exposed so benchmarks can
+/// quantify the pre-filter's effect rather than asserting a figure.
+pub fn lint_text_no_prefilter(text: &str, config: &Config) -> Vec<LintResult> {
+    let mut results = Vec::new();
+    let line_tracker = LineTracker::new(text);
+    let quote_tracker = QuoteTracker::new(text);
+    let all_checks = checks::get_all_checks();
+
+    for check in all_checks.iter() {
+        if !config.is_check_enabled(check.id) {
+            continue;
+        }
+        for (start, end, replacement) in check.run(text) {
+            if !check.allow_quotes && !config.check_quotes && quote_tracker.overlaps_quote(start, end)
+            {
+                continue;
+            }
+            let (line, column) = line_tracker.offset_to_position(start);
+            results.push(LintResult {
+                check: check.id.to_string(),
+                message: check.message.to_string(),
+                line,
+                column,
+                start,
+                end,
+                severity: check.severity.as_str().to_string(),
+                replacement,
+            });
+            if config.max_errors > 0 && results.len() >= config.max_errors {
+                return results;
+            }
+        }
+    }
+
+    results.sort_by(|a, b| a.line.cmp(&b.line).then(a.column.cmp(&b.column)));
     results
 }
 

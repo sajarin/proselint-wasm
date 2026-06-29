@@ -20,13 +20,13 @@ proselint-wasm is a complete Rust/WASM port of the Python proselint library. The
 - **Zero allocations in hot paths**: After warm-up
 - **UTF-8 correctness**: Proper handling of multi-byte characters
 - **Dual API surface**: Both native Rust and WASM/JavaScript
-- **Comprehensive checking**: 100+ prose linting rules
+- **Comprehensive checking**: proselint's 25 check categories, ~3,700 individual patterns
 
 ## Core Design Principles
 
 ### 1. Performance First
 
-- **Aho-Corasick Pre-filtering**: Reduces regex overhead by 60–80%
+- **Aho-Corasick Pre-filtering**: ~55–77% faster than running every check (measured, scales with document size)
 - **Lazy Initialization**: Regexes compiled once, cached forever
 - **Binary Search**: O(log n) lookups for quotes and config
 - **Minimal Allocations**: Reuse data structures where possible
@@ -105,8 +105,8 @@ let matches = ac.find_iter(&text_lower);
 **Why Aho-Corasick?**
 - Single pass through text finds ALL keywords simultaneously.
 - O(n + m) where n=text length, m=pattern length.
-- Reduces regex checks from 100+ to typically 10–20 per document.
-- 60–80% performance improvement on average documents.
+- Reduces regex executions from ~3,700 to typically a few dozen per document.
+- Measured ~56% faster on a paragraph, ~77% on a full page (vs. `lint_text_no_prefilter`); the gain grows with document size.
 
 #### Phase 2: Targeted Regex Matching
 
@@ -249,15 +249,15 @@ config.enable("typography.symbols");  // Re-enables symbols only
 
 ### 1. Aho-Corasick Pre-filtering
 
-**Problem**: Running 100+ regexes on every document is slow.
+**Problem**: Running ~3,700 regexes on every document is slow.
 
 **Solution**: Extract keywords from regex patterns, build Aho-Corasick automaton, filter checks based on keyword matches.
 
-**Benefit**: 60–80% performance improvement on average documents.
+**Benefit**: Measured ~56% faster on a paragraph and ~77% on a full page versus running every check (`lint_text` vs. `lint_text_no_prefilter`); the gain scales with document size.
 
 ### 2. Lazy Regex Compilation
 
-**Problem**: Compiling 100+ regexes upfront takes time.
+**Problem**: Compiling ~3,700 regexes upfront takes time.
 
 **Solution**: Use `OnceLock` for lazy compilation on first use.
 

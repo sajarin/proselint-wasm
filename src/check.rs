@@ -105,6 +105,13 @@ pub struct Check {
     pub replacement: Option<&'static str>,
     /// Whether to use raw pattern (no word boundaries)
     pub raw_pattern: bool,
+    /// Optional context predicate applied to each regex match.
+    ///
+    /// Rust's `regex` crate has no look-around, so checks that need to inspect
+    /// the characters surrounding a match (the Python original used `(?<!...)` /
+    /// `(?!...)`) supply a function here instead. It receives
+    /// `(text, match_start, match_end)` and returns `true` to keep the match.
+    pub context_filter: Option<fn(&str, usize, usize) -> bool>,
     /// Compiled regex - initialized ONCE per Check, not per call
     compiled_regex: OnceLock<Option<Regex>>,
 }
@@ -120,8 +127,19 @@ impl Check {
             allow_quotes: false,
             replacement: None,
             raw_pattern: false,
+            context_filter: None,
             compiled_regex: OnceLock::new(),
         }
+    }
+
+    /// Attach a context predicate used to filter matches by their surroundings.
+    ///
+    /// Use this in place of regex look-around (unsupported by Rust's `regex`
+    /// crate). The predicate gets `(text, match_start, match_end)` and returns
+    /// `true` to keep the match.
+    pub const fn with_context_filter(mut self, f: fn(&str, usize, usize) -> bool) -> Self {
+        self.context_filter = Some(f);
+        self
     }
 
     /// Create a check with custom severity
@@ -201,6 +219,12 @@ impl Check {
 
         if let Some(re) = self.get_regex() {
             for mat in re.find_iter(text) {
+                // Apply the look-around replacement, if any.
+                if let Some(filter) = self.context_filter {
+                    if !filter(text, mat.start(), mat.end()) {
+                        continue;
+                    }
+                }
                 let replacement = self.replacement.map(|r| r.to_string());
                 results.push((mat.start(), mat.end(), replacement));
             }

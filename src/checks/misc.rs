@@ -4,6 +4,22 @@
 
 use crate::check::{Check, Severity};
 
+/// Keep an `attorney`/`attorneys` match unless it is one of the idiomatic
+/// exemptions the Python original excluded via `(?!s? at law|\s+general)`:
+/// "attorney(s) at law" and "attorney general". `end` is the byte offset just
+/// past the matched word.
+fn attorney_not_exempt(text: &str, _start: usize, end: usize) -> bool {
+    let rest = text[end..].to_ascii_lowercase();
+    if rest.starts_with(" at law") {
+        return false;
+    }
+    let after_ws = rest.trim_start_matches(char::is_whitespace);
+    if after_ws.len() < rest.len() && after_ws.starts_with("general") {
+        return false;
+    }
+    true
+}
+
 /// Get all miscellaneous checks
 pub fn get_checks() -> Vec<Check> {
     vec![
@@ -412,12 +428,15 @@ pub fn get_checks() -> Vec<Check> {
         )
         .with_severity(Severity::Suggestion),
         // Professions
+        // The Python original used the negative look-ahead
+        // `(?!s? at law|\s+general)`, unsupported by Rust's `regex` crate.
+        // We match the whole word and exclude those contexts via a filter.
         Check::new(
             "misc.professions.attorney",
             "attorney in American usage should be attorney at law formally, or just lawyer.",
-            r"\battorney(?!s? at law|\s+general)",
+            r"attorneys?",
         )
-        .raw()
+        .with_context_filter(attorney_not_exempt)
         .with_severity(Severity::Suggestion),
         // Waxed/grew
         Check::new(
@@ -799,5 +818,22 @@ mod tests {
 
         let results = check.run("I have alot of work to do.");
         assert_eq!(results.len(), 1);
+    }
+
+    #[test]
+    fn test_attorney_check() {
+        let checks = get_checks();
+        let check = checks
+            .iter()
+            .find(|c| c.id == "misc.professions.attorney")
+            .unwrap();
+
+        // Plain usage is flagged (regression: the look-ahead pattern previously
+        // failed to compile, so this check never ran).
+        assert_eq!(check.run("She is an attorney.").len(), 1);
+        assert_eq!(check.run("Several attorneys argued.").len(), 1);
+        // Idiomatic exemptions are not flagged.
+        assert_eq!(check.run("She is an attorney at law.").len(), 0);
+        assert_eq!(check.run("The attorney general spoke.").len(), 0);
     }
 }

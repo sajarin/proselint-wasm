@@ -1,6 +1,6 @@
 [package]
 name = "proselint-wasm"
-version = "0.1.0"
+version = "1.0.1"
 edition = "2021"
 authors = ["Sajarin Dider"]
 description = "Full Rust/WASM port of proselint - a linter for prose"

@@ -5,7 +5,30 @@ All notable changes to this project will be documented in this file.
 This format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.1]—2026–06–29
+
+### Fixed
+- `typography.symbols.curly_quotes` and `misc.professions.attorney` no longer fail silently.
+  They used regex look-around (`(?<!\w)`, `(?!...)`), which Rust's `regex` crate does not
+  support, so they failed to compile at runtime and were skipped. Reimplemented using a new
+  match context-filter mechanism; both now detect as intended.
+- Version metadata is now consistent (`Cargo.toml`, `pkg/package.json`, README all `1.0.1`);
+  previously the manifests said `0.1.0` while the release was tagged `v1.0.0`.
+
+### Added
+- `Check::with_context_filter()` — attach a `fn(&str, usize, usize) -> bool` predicate to a
+  check to inspect characters around a match (the supported replacement for regex look-around).
+- `lint_text_no_prefilter()` and a `prefilter_vs_full` Criterion benchmark group, so the
+  Aho-Corasick speedup is measured and reproducible rather than asserted.
+
+### Changed
+- Aho-Corasick automaton no longer redundantly enables `ascii_case_insensitive`; the haystack
+  and keywords are already lowercased, so this removes a duplicate case-fold per lint call.
+- Documentation corrected to measured figures: pre-filter is ~55–77% faster (scales with
+  document size); rule set is 25 categories / ~3,700 patterns; the WASM binary is described as
+  self-contained (no runtime JS deps) rather than "zero dependencies".
+
+## [1.0.0]
 
 ### Added
 - Comprehensive UTF-8 support for multi-byte characters (emoji, CJK characters, accented letters).
@@ -76,5 +99,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - README with usage examples.
 - MIT license.
 
-[Unreleased]: https://github.com/sajarin/proselint-wasm/compare/v0.1.0…HEAD
+[1.0.1]: https://github.com/sajarin/proselint-wasm/compare/v1.0.0…v1.0.1
+[1.0.0]: https://github.com/sajarin/proselint-wasm/compare/v0.1.0…v1.0.0
 [0.1.0]: https://github.com/sajarin/proselint-wasm/releases/tag/v0.1.0
